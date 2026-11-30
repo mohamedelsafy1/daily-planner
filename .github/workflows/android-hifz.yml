@@ -21,7 +21,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - name: Add the speech model (fingerprint checked)
+        run: npm run model
       - run: npm run build
         env:
           APK: '1'
@@ -38,6 +40,11 @@ jobs:
               <string name="default_web_client_id" translatable="false">739866058337-oau5e4vtfgqrdttbtmbvmmvqfqr8uc6s.apps.googleusercontent.com</string>
           </resources>
           XML
+      - name: Allow the microphone (for voice recitation)
+        run: |
+          f=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>#' "$f"
+          grep -q RECORD_AUDIO "$f"
       - run: npx cap sync android
       - name: Build debug APK
         working-directory: android

@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# fetched at build time (scripts/fetch-model.mjs)
+public/models
+public/ort

@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Play, Square } from 'lucide-react'
 import ReciterBar from '../components/ReciterBar'
+import Tasmee, { STATUS_STYLE } from '../components/Tasmee'
+import type { Status } from '../lib/match'
 import { arNum } from '../lib/date'
 import { useHifz } from '../lib/hifz'
 import { ayahLabel, FONT, useMushaf, type Line, type Mushaf as Data, type Token } from '../lib/mushaf'
 import { useReciter } from '../lib/recite'
 import { MushafState, PageHeader } from '../components/MushafState'
 
-function PageText({ lines, hidden, shown, active, onWord }: { lines: Line[]; hidden: boolean; shown: Set<Token>; active?: number; onWord: (t: Token) => void }) {
+function PageText({ lines, hidden, shown, heard, active, onWord }: { lines: Line[]; hidden: boolean; shown: Set<Token>; heard: Map<Token, Status>; active?: number; onWord: (t: Token) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState<{ size: number; widths: number[] }>({ size: 18, widths: [] })
 
@@ -43,7 +45,7 @@ function PageText({ lines, hidden, shown, active, onWord }: { lines: Line[]; hid
                   key={j}
                   onClick={() => onWord(t)}
                   data-hidden={covered || undefined}
-                  className={`rounded-md ${covered ? 'select-none bg-line text-transparent' : active === t.ayah ? 'bg-sage' : ''}`}
+                  className={`rounded-md ${covered ? 'select-none bg-line text-transparent' : hidden ? STATUS_STYLE[heard.get(t)!] ?? '' : active === t.ayah ? 'bg-sage' : ''}`}
                 >
                   {t.text}
                 </span>
@@ -61,6 +63,13 @@ function Reader({ data }: { data: Data }) {
   const [hidden, setHidden] = useState(false)
   const [shown, setShown] = useState<Set<Token>>(new Set())
   const [picked, setPicked] = useState<number>()
+  const [heard, setHeard] = useState<Map<Token, Status>>(new Map())
+  const [round, setRound] = useState(0)
+  const clear = () => {
+    setShown(new Set())
+    setHeard(new Map())
+    setRound((n) => n + 1) // also stops any recording
+  }
   const { current, error, play, stop } = useReciter()
   const lines = data.pages[page - 1]
   const words = useMemo(() => lines.flatMap((l) => l.tokens.filter((t) => t.kind === 'word')), [lines])
@@ -72,7 +81,7 @@ function Reader({ data }: { data: Data }) {
     const next = Math.max(1, Math.min(604, Math.round(n) || page))
     if (next === page) return
     stop()
-    setShown(new Set())
+    clear()
     setPicked(undefined)
     set({ page: next })
   }
@@ -98,7 +107,8 @@ function Reader({ data }: { data: Data }) {
           aria-pressed={hidden}
           onClick={() => {
             setHidden(!hidden)
-            setShown(new Set())
+            clear()
+            stop()
           }}
           className={`flex items-center gap-1.5 rounded-2xl px-4 text-sm ${hidden ? 'bg-ink text-white' : 'bg-white'}`}
         >
@@ -116,7 +126,7 @@ function Reader({ data }: { data: Data }) {
           if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(e.changedTouches[0].clientY - s.y)) turn(page + (dx > 0 ? 1 : -1))
         }}
       >
-        <PageText lines={lines} hidden={hidden} shown={shown} active={playing ?? picked} onWord={(t) => (hidden ? reveal([t]) : setPicked(t.ayah))} />
+        <PageText lines={lines} hidden={hidden} shown={shown} heard={heard} active={playing ?? picked} onWord={(t) => (hidden ? reveal([t]) : setPicked(t.ayah))} />
       </div>
 
       <div className="flex items-center justify-between gap-2">
@@ -144,9 +154,21 @@ function Reader({ data }: { data: Data }) {
         <div className="grid grid-cols-3 gap-2">
           <button onClick={() => nextHidden && reveal([nextHidden])} className="rounded-2xl bg-ink py-3 text-sm text-white">كلمة</button>
           <button onClick={() => nextHidden && reveal(words.filter((t) => t.ayah === nextHidden.ayah))} className="rounded-2xl bg-ink py-3 text-sm text-white">آية</button>
-          <button onClick={() => setShown(new Set())} className="rounded-2xl bg-white py-3 text-sm">إخفاء الكل</button>
+          <button onClick={clear} className="rounded-2xl bg-white py-3 text-sm">إخفاء الكل</button>
         </div>
       ) : null}
+      {hidden && (
+        // Recites from the first word that is still hidden to the end of the page.
+        <Tasmee
+          key={`${page}:${round}`}
+          words={words.filter((t) => !shown.has(t))}
+          onStart={stop}
+          onResult={(r) => {
+            setHeard((h) => new Map([...h, ...r]))
+            reveal([...r.keys()])
+          }}
+        />
+      )}
 
       <div className="space-y-2 rounded-[24px] border border-line bg-white p-3">
         <ReciterBar />

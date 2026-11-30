@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "verify:quran": "node scripts/verify-quran.mjs",
-    "build": "node scripts/verify-quran.mjs && tsc -b && vite build",
+    "model": "node scripts/fetch-model.mjs",
+    "build": "node scripts/verify-quran.mjs && tsc -b && vite build && node scripts/trim-dist.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "build:single": "tsc -b && SINGLE=1 vite build"
@@ -17,6 +18,7 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.2",
     "@fontsource-variable/readex-pro": "^5.3.0",
+    "@huggingface/transformers": "^4.3.2",
     "firebase": "^12.19.0",
     "lucide-react": "^1.75.0",
     "motion": "^14.14.0",

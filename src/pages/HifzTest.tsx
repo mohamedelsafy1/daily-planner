@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Check, Play, Square, X } from 'lucide-react'
 import ReciterBar from '../components/ReciterBar'
+import Tasmee, { STATUS_STYLE } from '../components/Tasmee'
+import type { Status } from '../lib/match'
 import { MushafState, PageHeader } from '../components/MushafState'
 import { arNum } from '../lib/date'
 import { useHifz } from '../lib/hifz'
@@ -28,7 +30,7 @@ function makeQuestion(m: Mushaf, pool: number[], howMany: number, fromMistakes: 
   }
 }
 
-function Verse({ a, shown, onWord }: { a: Ayah; shown?: Set<Token>; onWord?: (t: Token) => void }) {
+function Verse({ a, shown, heard, onWord }: { a: Ayah; shown?: Set<Token>; heard?: Map<Token, Status>; onWord?: (t: Token) => void }) {
   return (
     <p dir="rtl" lang="ar" style={{ fontFamily: `"${FONT}"` }} className="text-[23px] leading-[2.2]">
       {a.tokens.map((t, i) => {
@@ -36,7 +38,7 @@ function Verse({ a, shown, onWord }: { a: Ayah; shown?: Set<Token>; onWord?: (t:
         return (
           <span key={i}>
             {i > 0 && (t.kind === 'end' ? ' ' : ' ')}
-            <span onClick={() => onWord?.(t)} data-hidden={covered || undefined} className={`rounded-md ${covered ? 'select-none bg-line text-transparent' : ''}`}>
+            <span onClick={() => onWord?.(t)} data-hidden={covered || undefined} className={`rounded-md ${covered ? 'select-none bg-line text-transparent' : STATUS_STYLE[heard?.get(t)!] ?? ''}`}>
               {t.text}
             </span>
           </span>
@@ -49,6 +51,7 @@ function Verse({ a, shown, onWord }: { a: Ayah; shown?: Set<Token>; onWord?: (t:
 function Card({ data, q, onNext }: { data: Mushaf; q: Question; onNext: () => void }) {
   const [shown, setShown] = useState<Set<Token>>(new Set())
   const [marks, setMarks] = useState<Record<string, boolean>>({})
+  const [heard, setHeard] = useState<Map<Token, Status>>(new Map())
   const grade = useHifz((s) => s.grade)
   const { current, error, play, stop } = useReciter()
   const words = q.answers.flatMap((a) => a.tokens.filter((t) => t.kind === 'word'))
@@ -75,7 +78,7 @@ function Card({ data, q, onNext }: { data: Mushaf; q: Question; onNext: () => vo
         return (
           <section key={key} className="rounded-[28px] border border-line bg-white p-4">
             <p className="text-xs text-ink2">{ayahLabel(data, a)}</p>
-            <Verse a={a} shown={shown} onWord={(t) => reveal([t])} />
+            <Verse a={a} shown={shown} heard={heard} onWord={(t) => reveal([t])} />
             {done &&
               (key in marks ? (
                 <p className="text-xs text-ink2">{marks[key] ? 'سُجّلت: صحيحة' : 'سُجّلت في أخطائك للمراجعة'}</p>
@@ -98,6 +101,21 @@ function Card({ data, q, onNext }: { data: Mushaf; q: Question; onNext: () => vo
           </section>
         )
       })}
+
+      <Tasmee
+        words={words}
+        onStart={() => {
+          stop()
+          if (!heard.size) return
+          // A second attempt starts clean.
+          setHeard(new Map())
+          setShown(new Set())
+        }}
+        onResult={(r) => {
+          setHeard(r)
+          reveal([...r.keys()])
+        }}
+      />
 
       {next ? (
         <div className="grid grid-cols-2 gap-2">
