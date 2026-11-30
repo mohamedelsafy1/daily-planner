@@ -1,12 +1,17 @@
 name: Build Hifz APK
 
-# Runs only for the hifz branch. It does not deploy the website and does not publish a release.
+# Runs only for the hifz branch. It does not deploy the website and does not touch the original app's release.
+# It builds the APK, then publishes the update that installed copies of this edition download by themselves
+# (a pre-release tagged hifz-web).
 on:
   push:
     branches: [hifz]
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: hifz-apk
 
 jobs:
   apk:
@@ -27,11 +32,17 @@ jobs:
       - run: npm run build
         env:
           APK: '1'
+          BUILD_NUMBER: ${{ github.run_number }}
       - name: Use a fixed signing key (so later versions install over this one)
         run: |
           mkdir -p ~/.android
           cp signing/debug.keystore ~/.android/debug.keystore
       - run: npx cap add android
+      - name: Number this version
+        run: |
+          f=android/app/build.gradle
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" "$f"
+          grep -q "versionName \"1.0.${{ github.run_number }}\"" "$f"
       - name: Add Google web client id
         run: |
           cat > android/app/src/main/res/values/firebase_auth.xml <<'XML'
@@ -53,3 +64,17 @@ jobs:
         with:
           name: daily-planner-hifz-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish the update for installed copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          node scripts/web-update.mjs
+          gh release view hifz-web >/dev/null 2>&1 || gh release create hifz-web --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Hifz edition updates" --notes "Files the memorization edition downloads to update itself. Not an installer."
+          have=$(gh release view hifz-web --json assets -q '.assets[] | select(.state == "uploaded") | .name')
+          for f in update/files/*; do
+            grep -qx "$(basename "$f")" <<<"$have" || gh release upload hifz-web "$f" --clobber
+          done
+          # Last, so phones never see a list that points to files not uploaded yet.
+          gh release upload hifz-web update/latest.json --clobber

@@ -24,5 +24,6 @@ dist-ssr
 *.sw?
 
 # fetched at build time (scripts/fetch-model.mjs)
-public/models
+public/tilawa
 public/ort
+update

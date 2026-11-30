@@ -7,6 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   base: './',
   worker: { format: 'es' },
+  define: { __BUILD__: JSON.stringify(Number(process.env.BUILD_NUMBER ?? 0)) },
   plugins: [
     react(),
     ...(process.env.SINGLE

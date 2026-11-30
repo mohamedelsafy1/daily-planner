@@ -1,25 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect } from 'react'
 import { Mic, Square } from 'lucide-react'
-import { useListen } from '../lib/listen'
-import { matchWords, type Status } from '../lib/match'
-import type { Token } from '../lib/mushaf'
+import { getWorker, useListen } from '../lib/listen'
+import { targets, type Status } from '../lib/track'
+import type { Ayah, Token } from '../lib/mushaf'
 import { arNum } from '../lib/date'
 
 export const STATUS_STYLE: Partial<Record<Status, string>> = { ok: 'bg-sage', near: 'bg-sand', miss: 'bg-rose' }
 
-/** Voice recitation for a run of words. Reports a grade for every word reached. */
-export default function Tasmee({ words, onResult, onStart }: { words: Token[]; onResult: (r: Map<Token, Status>) => void; onStart?: () => void }) {
-  // The words are fixed at the moment recording starts.
-  const { state, heard, error, start, stop } = useListen()
-  const [expected, setExpected] = useState<Token[]>([])
-  const result = useMemo(() => matchWords(expected.map((t) => t.text), heard), [expected, heard])
-  useEffect(() => {
-    const r = new Map<Token, Status>()
-    result.forEach((s, i) => s !== 'wait' && r.set(expected[i], s))
-    if (r.size) onResult(r)
-  }, [result]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const count = (s: Status) => result.filter((x) => x === s).length
+/** Voice recitation for a run of words. Reports a grade for every word as it is reached. */
+export default function Tasmee({ words, ayat, onResult, onStart }: { words: Token[]; ayat: Ayah[]; onResult: (r: Map<Token, Status>) => void; onStart?: () => void }) {
+  const { state, result, error, start, stop } = useListen(onResult)
+  useEffect(() => void getWorker(), [])
+  const count = (s: Status) => [...result.values()].filter((x) => x === s).length
   const busy = state === 'finishing'
   return (
     <div className="space-y-2">
@@ -27,26 +19,26 @@ export default function Tasmee({ words, onResult, onStart }: { words: Token[]; o
         onClick={() => {
           if (state === 'idle') {
             onStart?.()
-            setExpected(words)
-            void start()
+            if (words.length) void start(targets(words, ayat))
           } else stop()
         }}
-        disabled={busy}
-        className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-semibold ${state === 'idle' ? 'bg-sky' : 'bg-rose'}`}
+        disabled={busy || (state === 'idle' && !words.length)}
+        className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-semibold disabled:opacity-50 ${state === 'idle' ? 'bg-sky' : 'bg-rose'}`}
       >
         {state === 'idle' ? <Mic size={18} /> : <Square size={16} />}
-        {state === 'idle' ? 'سمّع بصوتك' : busy ? 'جارٍ إنهاء التصحيح...' : 'إنهاء التسميع'}
+        {state === 'idle' ? 'سمّع بصوتك' : busy ? 'لحظة...' : 'إيقاف التسميع'}
       </button>
       <p role="status" className="text-center text-xs text-ink2">
         {state === 'starting'
-          ? 'جارٍ تجهيز المصحّح... ابدأ بعد ظهور «أسمعك»'
-          : state === 'listening'
-            ? 'أسمعك، اقرأ وتوقف لحظة عند الوقف'
-            : heard
+          ? 'جارٍ التجهيز...'
+          : state === 'listening' && !result.size
+            ? 'أسمعك، ابدأ القراءة'
+            : result.size
               ? `صحيحة ${arNum(count('ok'))} · راجعها ${arNum(count('near'))} · خطأ ${arNum(count('miss'))}`
-              : 'التصحيح للكلمات فقط وقد يخطئ، ولا يشمل التشكيل ولا التجويد.'}
+              : 'التصحيح للحفظ فقط وقد يخطئ، ولا يشمل التشكيل ولا التجويد.'}
       </p>
       {error && <p role="alert" className="text-xs text-rose-d">{error}</p>}
+      <p className="text-center text-[10px] text-ink2/70" dir="ltr">Voice following: Tilawa (tilawa.dev), model CC BY 4.0</p>
     </div>
   )
 }

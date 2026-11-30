@@ -5,6 +5,7 @@ import { useStore } from '../store'
 import { merge } from '../lib/sync'
 import { useHifz } from '../lib/hifz'
 import { play } from '../lib/sound'
+import UpdateCard from '../components/UpdateCard'
 
 const THEMES: { id: Theme; label: string; Icon: typeof Sun }[] = [
   { id: 'system', label: 'تلقائي', Icon: SunMoon },
@@ -195,6 +196,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
       </section>
 
       <Backup />
+      <UpdateCard />
     </div>
   )
 }

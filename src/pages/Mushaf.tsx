@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Play, Square } from 'lucide-react'
 import ReciterBar from '../components/ReciterBar'
 import Tasmee, { STATUS_STYLE } from '../components/Tasmee'
-import type { Status } from '../lib/match'
+import type { Status } from '../lib/track'
 import { arNum } from '../lib/date'
 import { useHifz } from '../lib/hifz'
 import { ayahLabel, FONT, useMushaf, type Line, type Mushaf as Data, type Token } from '../lib/mushaf'
@@ -158,10 +158,11 @@ function Reader({ data }: { data: Data }) {
         </div>
       ) : null}
       {hidden && (
-        // Recites from the first word that is still hidden to the end of the page.
+        // Recites from the first word still hidden to the end of that surah on this page.
         <Tasmee
           key={`${page}:${round}`}
           words={words.filter((t) => !shown.has(t))}
+          ayat={data.ayat}
           onStart={stop}
           onResult={(r) => {
             setHeard((h) => new Map([...h, ...r]))

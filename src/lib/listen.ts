@@ -1,162 +1,151 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-
-const RATE = 16000
-const FRAME = 1600 // 0.1 s
+import type { Token } from './mushaf'
+import { createTracker, type Status, type Target } from './track'
+import type { ToWorker } from './tasmee.worker'
 
 let worker: Worker | undefined
 let ready = false
-function getWorker() {
+const send = (w: Worker, m: ToWorker, transfer: Transferable[] = []) => w.postMessage(m, transfer)
+
+/** Loads the engine ahead of time so recording can start at once. */
+export function getWorker() {
   if (!worker) {
-    worker = new Worker(new URL('./asr.worker.ts', import.meta.url), { type: 'module' })
-    worker.postMessage({ type: 'init', base: new URL('./', document.baseURI).href })
+    worker = new Worker(new URL('./tasmee.worker.ts', import.meta.url), { type: 'module' })
     ready = false
+    worker.addEventListener('message', ({ data }) => {
+      if (data.type === 'ready') ready = true
+    })
+    send(worker, { type: 'init', base: new URL('./', document.baseURI).href })
   }
   return worker
 }
 
 export type ListenState = 'idle' | 'starting' | 'listening' | 'finishing'
 
-/**
- * Records the microphone, cuts the recording at pauses, and recognises each piece in order,
- * so the words appear while the reader is still reciting.
- */
-export function useListen() {
+/** Streams the microphone to the engine; words are graded while the reader is still reciting. */
+export function useListen(onResult: (r: Map<Token, Status>) => void) {
   const [state, setState] = useState<ListenState>('idle')
-  const [heard, setHeard] = useState('')
+  const [result, setResult] = useState<Map<Token, Status>>(new Map())
   const [error, setError] = useState('')
   const session = useRef<{ stop: () => void; cancel: () => void } | null>(null)
+  const report = useRef(onResult)
+  report.current = onResult
 
-  const start = useCallback(async () => {
-    if (session.current) return
+  const start = useCallback(async (list: Target[]) => {
+    if (session.current || !list.length) return
     setError('')
-    setHeard('')
+    setResult(new Map())
     setState('starting')
+    const id = Date.now()
     let stream: MediaStream | undefined
     let ctx: AudioContext | undefined
-    let dead = false
+    let over = false
+    let autoStop: ReturnType<typeof setTimeout> | undefined
     const closeMic = () => {
+      clearTimeout(autoStop)
       stream?.getTracks().forEach((t) => t.stop())
       if (ctx && ctx.state !== 'closed') void ctx.close()
     }
-    const cancel = () => {
-      dead = true
+    const mine = { stop: () => end(), cancel: () => end() }
+    const end = () => {
+      over = true
       closeMic()
-      session.current = null
+      if (session.current === mine) session.current = null
     }
-    session.current = { stop: cancel, cancel }
+    session.current = mine
     try {
+      // Echo cancellation and noise suppression distort recitation more than they help.
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } })
-      if (dead) return closeMic()
-      ctx = new AudioContext({ sampleRate: RATE })
+      if (over) return closeMic()
+      ctx = new AudioContext()
       await ctx.resume()
     } catch {
-      cancel()
+      end()
       setState('idle')
       setError('تعذّر فتح المايك. اسمح للتطبيق باستخدام الميكروفون من إعدادات الهاتف.')
       return
     }
 
     const w = getWorker()
-    let sent = 0
-    let done = 0
+    const tracker = createTracker(list)
     let stopped = false
-    const texts: string[] = []
-    const finish = () => {
-      if (stopped && done === sent) {
-        session.current = null
-        setState('idle')
-      }
+    const close = () => {
+      end()
+      w.removeEventListener('message', onMessage)
     }
-    w.onmessage = ({ data }) => {
-      if (data.type === 'ready') ready = true
-      if (dead) return
+    const onMessage = ({ data }: MessageEvent) => {
       if (data.type === 'ready') {
         if (!stopped) setState('listening')
-      } else if (data.type === 'text') {
-        // Replies to an earlier session carry ids we did not send in this one.
-        if (!ids.has(data.id)) return
-        texts[ids.get(data.id)!] = data.text
-        done++
-        setHeard(texts.join(' '))
-        finish()
-      } else {
+      } else if (data.type === 'event' && data.id === id) {
+        const next = tracker.add([data.event])
+        if (!next.size) return
+        setResult(next)
+        report.current(next)
+        // Finished the passage: give the last word a moment, then stop by itself.
+        if (tracker.done && !autoStop && !stopped) autoStop = setTimeout(mine.stop, 2500)
+      } else if (data.type === 'done' && data.id === id) {
+        close()
+        setState('idle')
+      } else if (data.type === 'error') {
         console.error(data.message)
-        cancel()
+        close()
         w.terminate()
         worker = undefined
         setState('idle')
         setError('تعذّر تشغيل التعرف على الصوت على هذا الجهاز.')
       }
     }
-    const ids = new Map<number, number>()
+    w.addEventListener('message', onMessage)
+    send(w, {
+      type: 'start',
+      id,
+      surah: list[0].surah,
+      fromAyah: list[0].ayah,
+      toAyah: list[list.length - 1].ayah,
+    })
 
-    let chunks: Float32Array[] = []
-    let pending: number[] = []
+    let parts: Float32Array[] = []
     let length = 0
-    let voiced = 0
-    let silent = 0
-    let noise = 0.004
+    const rate = ctx.sampleRate
     const flush = () => {
-      if (voiced >= 3) {
-        const audio = new Float32Array(length)
-        let at = 0
-        for (const c of chunks) {
-          audio.set(c, at)
-          at += c.length
-        }
-        const id = Date.now() * 100 + (sent % 100)
-        ids.set(id, sent++)
-        w.postMessage({ type: 'audio', id, audio }, [audio.buffer])
+      if (!length) return
+      const samples = new Float32Array(length)
+      let at = 0
+      for (const p of parts) {
+        samples.set(p, at)
+        at += p.length
       }
-      chunks = []
-      length = voiced = silent = 0
+      parts = []
+      length = 0
+      send(w, { type: 'audio', id, samples, rate }, [samples.buffer])
     }
-    const frame = (f: Float32Array) => {
-      let sum = 0
-      for (const v of f) sum += v * v
-      const level = Math.sqrt(sum / f.length)
-      const speech = level > Math.max(0.008, noise * 3)
-      if (!speech) noise = noise * 0.95 + level * 0.05
-      chunks.push(f)
-      length += f.length
-      if (speech) {
-        voiced++
-        silent = 0
-      } else silent++
-      // Keep only a short lead-in while nobody is speaking.
-      if (!voiced && chunks.length > 3) length -= chunks.shift()!.length
-      const seconds = length / RATE
-      // The model learned from single verses and may stop after the first one it hears, so cut at every
-      // short pause; after 8 s accept an even shorter one; never let a piece grow past 20 s.
-      if (voiced && ((silent >= 4 && seconds >= 2) || (silent >= 2 && seconds >= 8) || seconds >= 20)) flush()
-    }
-
-    const node = ctx.createScriptProcessor(4096, 1, 1)
+    const node = ctx.createScriptProcessor(2048, 1, 1)
     node.onaudioprocess = (e) => {
-      if (stopped || dead) return
-      pending.push(...e.inputBuffer.getChannelData(0))
-      while (pending.length >= FRAME) frame(Float32Array.from(pending.splice(0, FRAME)))
+      if (stopped || over) return
+      const chunk = e.inputBuffer.getChannelData(0).slice()
+      parts.push(chunk)
+      length += chunk.length
+      if (length >= rate / 10) flush()
     }
     ctx.createMediaStreamSource(stream).connect(node)
     node.connect(ctx.destination)
     setState(ready ? 'listening' : 'starting')
 
-    session.current = {
-      cancel,
-      stop: () => {
-        if (stopped) return
-        if (pending.length) frame(Float32Array.from(pending))
-        pending = []
-        stopped = true
-        closeMic()
-        flush()
-        setState('finishing')
-        finish()
-      },
+    mine.stop = () => {
+      if (stopped) return
+      flush()
+      stopped = true
+      closeMic()
+      setState('finishing')
+      send(w, { type: 'stop', id })
+    }
+    mine.cancel = () => {
+      send(w, { type: 'cancel', id })
+      close()
     }
   }, [])
 
   const stop = useCallback(() => session.current?.stop(), [])
   useEffect(() => () => session.current?.cancel(), [])
-  return { state, heard, error, start, stop }
+  return { state, result, error, start, stop }
 }

@@ -6,7 +6,11 @@ const config: CapacitorConfig = {
   appId: 'app.mukhattati.planner.hifz',
   appName: 'Daily Planner Hifz',
   webDir: 'dist',
-  plugins: { FirebaseAuthentication: { skipNativeAuth: true, providers: ['google.com'] } },
+  plugins: {
+    FirebaseAuthentication: { skipNativeAuth: true, providers: ['google.com'] },
+    // Updates are fetched by src/lib/update.ts from this repository only: nothing is reported to any update service.
+    CapacitorUpdater: { autoUpdate: false, statsUrl: '', updateUrl: '', channelUrl: '', autoDeleteFailed: false, autoDeletePrevious: true, resetWhenUpdate: true },
+  },
 }
 
 export default config

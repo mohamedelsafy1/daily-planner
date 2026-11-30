@@ -8,6 +8,7 @@ import { initTheme } from './lib/prefs'
 import { useStore } from './store'
 import { initSound } from './lib/sound'
 import { initNativeBack, initRouter } from './lib/router'
+import { initUpdates } from './lib/update'
 
 initRouter()
 void initNativeBack()
@@ -24,3 +25,4 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+initUpdates()

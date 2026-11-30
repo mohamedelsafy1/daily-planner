@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, Play, Square, X } from 'lucide-react'
 import ReciterBar from '../components/ReciterBar'
 import Tasmee, { STATUS_STYLE } from '../components/Tasmee'
-import type { Status } from '../lib/match'
+import type { Status } from '../lib/track'
 import { MushafState, PageHeader } from '../components/MushafState'
 import { arNum } from '../lib/date'
 import { useHifz } from '../lib/hifz'
@@ -104,6 +104,7 @@ function Card({ data, q, onNext }: { data: Mushaf; q: Question; onNext: () => vo
 
       <Tasmee
         words={words}
+        ayat={data.ayat}
         onStart={() => {
           stop()
           if (!heard.size) return

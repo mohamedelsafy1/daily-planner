@@ -76,4 +76,32 @@ for (const l of pages.flat()) {
     }
 }
 if (found.length !== 114 || found.some((n, i) => n !== COUNTS[i])) fail('عدد السور أو الآيات')
+// Voice following counts words by position, so every verse must split into the same number of words in both.
+// The recognizer's text is only used to follow the reader and is never displayed.
+const ref = JSON.parse(readFileSync('node_modules/@tilawa/core/assets/ref-v2.json', 'utf8')).ayahs
+const sizes = []
+let words = 0
+let basmala = false
+let surah = 0
+for (const l of pages.flat()) {
+  if (l.startsWith('سُورَةُ ') && !l.includes('۝')) {
+    basmala = ++surah !== 1 && surah !== 9
+    continue
+  }
+  if (basmala) {
+    basmala = false
+    continue
+  }
+  for (const t of l.split(/[ \u00a0]+/)) {
+    if (t.includes('۝')) {
+      sizes.push(words)
+      words = 0
+    } else if (/[\u0621-\u064a\u0671]/.test(t)) words++
+  }
+}
+if (sizes.length !== ref.length) fail('عدد الآيات لا يطابق مرجع التسميع')
+// 15:7: the recognizer writes the first word as two (handled in src/lib/track.ts).
+ref.forEach((a, i) => {
+  if (a.w.length !== sizes[i] + (a.s === 15 && a.a === 7 ? 1 : 0)) fail(`ترقيم كلمات التسميع في ${a.s}:${a.a}`)
+})
 console.log('✅ المصحف مطابق للأصل: 604 صفحة، 114 سورة، 6236 آية، والخط مطابق')
