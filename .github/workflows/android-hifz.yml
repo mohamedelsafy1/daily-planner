@@ -33,16 +33,28 @@ jobs:
         env:
           APK: '1'
           BUILD_NUMBER: ${{ github.run_number }}
-      - name: Use a fixed signing key (so later versions install over this one)
-        run: |
-          mkdir -p ~/.android
-          cp signing/debug.keystore ~/.android/debug.keystore
       - run: npx cap add android
       - name: Number this version
         run: |
           f=android/app/build.gradle
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" "$f"
           grep -q "versionName \"1.0.${{ github.run_number }}\"" "$f"
+      # Named explicitly: copying it to ~/.android is ignored on these runners, which then sign with a throwaway key.
+      - name: Sign with the fixed key (so later versions install over this one)
+        run: |
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file('../../signing/debug.keystore')
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                  }
+              }
+          }
+          GRADLE
       - name: Add Google web client id
         run: |
           cat > android/app/src/main/res/values/firebase_auth.xml <<'XML'
@@ -60,6 +72,15 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+      - name: Check the signature (stops here if it is not the fixed key)
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          certs=$("$apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk)
+          got=$(grep -m1 'certificate SHA-256 digest' <<<"$certs" | awk '{print $NF}')
+          list=$(keytool -list -v -keystore signing/debug.keystore -storepass android)
+          want=$(grep -m1 'SHA256:' <<<"$list" | awk '{print $NF}' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "::notice title=APK signature::built $got / expected $want"
+          test -n "$want" && test "$got" = "$want"
       - uses: actions/upload-artifact@v4
         with:
           name: daily-planner-hifz-apk
