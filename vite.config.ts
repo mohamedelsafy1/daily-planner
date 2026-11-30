@@ -10,7 +10,9 @@ export default defineConfig({
     react(),
     ...(process.env.SINGLE
       ? [viteSingleFile()]
-      : [
+      : process.env.APK // the APK carries its own files, so no service worker
+        ? []
+        : [
           VitePWA({
             registerType: 'autoUpdate',
             workbox: { globPatterns: ['**/*.{js,css,html,woff2,png,svg}'], navigateFallback: 'index.html' },

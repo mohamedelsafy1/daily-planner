@@ -1,0 +1,48 @@
+name: Build Hifz APK
+
+# Runs only for the hifz branch. It does not deploy the website and does not publish a release.
+on:
+  push:
+    branches: [hifz]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm run build
+        env:
+          APK: '1'
+      - name: Use a fixed signing key (so later versions install over this one)
+        run: |
+          mkdir -p ~/.android
+          cp signing/debug.keystore ~/.android/debug.keystore
+      - run: npx cap add android
+      - name: Add Google web client id
+        run: |
+          cat > android/app/src/main/res/values/firebase_auth.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id" translatable="false">739866058337-oau5e4vtfgqrdttbtmbvmmvqfqr8uc6s.apps.googleusercontent.com</string>
+          </resources>
+          XML
+      - run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daily-planner-hifz-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

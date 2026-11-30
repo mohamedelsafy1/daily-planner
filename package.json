@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "verify:quran": "node scripts/verify-quran.mjs",
+    "build": "node scripts/verify-quran.mjs && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "build:single": "tsc -b && SINGLE=1 vite build"

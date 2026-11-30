@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { usePrefs, type Theme } from '../lib/prefs'
 import { useStore } from '../store'
 import { merge } from '../lib/sync'
+import { useHifz } from '../lib/hifz'
 import { play } from '../lib/sound'
 
 const THEMES: { id: Theme; label: string; Icon: typeof Sun }[] = [
@@ -19,7 +20,8 @@ const snapshot = () => {
 
 function Backup() {
   const [msg, setMsg] = useState('')
-  const json = () => JSON.stringify({ app: 'daily-planner', v: 1, at: new Date().toISOString(), data: snapshot() })
+  const [pasted, setPasted] = useState('')
+  const json = () => JSON.stringify({ app: 'daily-planner', v: 1, at: new Date().toISOString(), data: snapshot(), hifz: useHifz.getState().mistakes })
   const save = async () => {
     const name = `daily-planner-${new Date().toISOString().slice(0, 10)}.json`
     try {
@@ -47,11 +49,13 @@ function Backup() {
   }
   const load = (text: string) => {
     try {
-      const d = JSON.parse(text)?.data
+      const file = JSON.parse(text)
+      const d = file?.data
       if (!d || typeof d !== 'object') throw new Error('bad')
       const cur = useStore.getState()
       const local = Object.fromEntries(KEYS.map((k) => [k, cur[k]])) as unknown as Parameters<typeof merge>[0]
       cur.restore(merge(local, d))
+      useHifz.getState().set({ mistakes: { ...file.hifz, ...useHifz.getState().mistakes } })
       setMsg('تمت الاستعادة ودمجها مع بياناتك الحالية')
     } catch {
       setMsg('الملف غير صالح')
@@ -82,6 +86,19 @@ function Backup() {
           />
         </label>
       </div>
+      <textarea
+        value={pasted}
+        onChange={(e) => setPasted(e.target.value)}
+        placeholder="أو الصق هنا النسخة المنسوخة كنص"
+        aria-label="لصق النسخة الاحتياطية"
+        dir="ltr"
+        className="mt-2 h-16 w-full rounded-2xl bg-mist p-3 text-xs outline-none"
+      />
+      {pasted.trim() && (
+        <button onClick={() => load(pasted)} className="w-full rounded-2xl bg-ink py-3 text-sm text-white">
+          استعادة من النص
+        </button>
+      )}
       {msg && <p role="status" className="mt-2 text-xs text-ink2">{msg}</p>}
     </section>
   )

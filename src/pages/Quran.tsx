@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Minus, Plus, Trophy } from 'lucide-react'
+import { BookOpen, Brain, Minus, Plus, Trophy } from 'lucide-react'
+import { go } from '../lib/router'
 import { useStore } from '../store'
 import { addDays, arNum, dkey, fmtShort } from '../lib/date'
 import { PAGES, plan, readStreak, sumLog } from '../lib/quran'
@@ -45,6 +46,15 @@ export default function Quran() {
   return (
     <div className="stagger space-y-3">
       <h1 className="px-1 text-xl font-semibold">القرآن</h1>
+
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={() => go('quran', 'mushaf')} className="flex flex-col items-center gap-2 rounded-[28px] bg-sky p-4 text-sm font-semibold">
+          <BookOpen size={24} /> المصحف والاستماع
+        </button>
+        <button onClick={() => go('quran', 'test')} className="flex flex-col items-center gap-2 rounded-[28px] bg-lilac p-4 text-sm font-semibold">
+          <Brain size={24} /> اختبر حفظك
+        </button>
+      </div>
 
       <Card tone="sage">
         <div className="flex items-center gap-4">

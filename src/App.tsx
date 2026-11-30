@@ -13,6 +13,8 @@ import Stats from './pages/Stats'
 import More from './pages/More'
 import Adhkar from './pages/Adhkar'
 import Quran from './pages/Quran'
+import Mushaf from './pages/Mushaf'
+import HifzTest from './pages/HifzTest'
 import Tasbeeh from './pages/Tasbeeh'
 import { Sheet } from './ui'
 import RepeatPicker, { NO_REPEAT, daysOf, type Repeat as RepeatVal } from './components/RepeatPicker'
@@ -155,7 +157,7 @@ export default function App() {
             {tab === 'habits' && <Habits />}
             {tab === 'stats' && <Stats setDate={setDate} go={go} />}
             {tab === 'adhkar' && (sub === 'tasbeeh' ? <Tasbeeh onBack={back} /> : <Adhkar />)}
-            {tab === 'quran' && <Quran />}
+            {tab === 'quran' && (sub === 'mushaf' ? <Mushaf /> : sub === 'test' ? <HifzTest /> : <Quran />)}
             {tab === 'more' && <More />}
           </motion.main>
         </AnimatePresence>
